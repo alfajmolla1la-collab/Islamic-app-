@@ -8,6 +8,7 @@ import { createServer as createViteServer } from 'vite';
 
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_APK_BYTES = 200 * 1024 * 1024; // 200 MB
+const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
 const CHUNK_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB chunks (safe under Cloud Run 32 MB request limit)
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const PENDING_UPLOAD_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -15,11 +16,13 @@ const ID_REGEX = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+const LOGOS_DIR = path.resolve(DATA_DIR, 'logos');
 const CHUNKS_DIR = path.resolve(DATA_DIR, 'chunks');
 const META_FILE = path.resolve(DATA_DIR, 'apks.json');
 const ADMIN_FILE = path.resolve(DATA_DIR, 'admin.json');
 
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(LOGOS_DIR, { recursive: true });
 fs.mkdirSync(CHUNKS_DIR, { recursive: true });
 
 const SESSION_SECRET =
@@ -32,12 +35,14 @@ const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 
 interface PendingUpload {
   id: string;
+  appName?: string;
   fileName: string;
   size: number;
   totalChunks: number;
   receivedChunks: Set<number>;
   version?: string;
   notes?: string;
+  isPublic: boolean;
   partPath: string;
   createdAt: number;
 }
@@ -46,14 +51,18 @@ const pendingUploads = new Map<string, PendingUpload>();
 
 interface ApkRecord {
   id: string;
+  appName?: string;
   fileName: string;
   storageName: string;
+  logoName?: string;
+  logoMime?: string;
   size: number;
   sha256: string;
   uploadedAt: string;
   downloads: number;
   version?: string;
   notes?: string;
+  isPublic?: boolean;
 }
 
 interface AdminCredentialFile {
@@ -130,6 +139,7 @@ function writeMetadata(records: ApkRecord[]): void {
 function toPublicApk(record: ApkRecord) {
   return {
     id: record.id,
+    appName: record.appName || null,
     fileName: record.fileName,
     size: record.size,
     sha256: record.sha256,
@@ -137,6 +147,8 @@ function toPublicApk(record: ApkRecord) {
     downloads: record.downloads,
     version: record.version || null,
     notes: record.notes || null,
+    isPublic: record.isPublic !== false,
+    logoUrl: record.logoName ? `/api/apks/${record.id}/logo` : null,
     downloadUrl: `/api/apks/${record.id}/download`,
   };
 }
@@ -194,6 +206,10 @@ function extractBearer(req: Request): string | undefined {
   return auth.slice(7).trim();
 }
 
+function isRequestAdmin(req: Request): boolean {
+  return verifyToken(extractBearer(req));
+}
+
 function revokeBearer(req: Request): void {
   const token = extractBearer(req);
   if (!verifyToken(token)) return;
@@ -207,8 +223,7 @@ function revokeBearer(req: Request): void {
 }
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
-  const token = extractBearer(req);
-  if (!verifyToken(token)) {
+  if (!isRequestAdmin(req)) {
     res.status(401).json({ error: 'Admin authentication required.' });
     return;
   }
@@ -250,7 +265,6 @@ function verifyApkMagicHeader(filePath: string): Promise<boolean> {
         resolve(false);
         return;
       }
-      // Valid APK files are ZIP archives starting with "PK" (0x50 0x4B)
       resolve(buf[0] === 0x50 && buf[1] === 0x4b);
     } catch {
       resolve(false);
@@ -258,6 +272,35 @@ function verifyApkMagicHeader(filePath: string): Promise<boolean> {
       fs.closeSync(fd);
     }
   });
+}
+
+function detectImageType(buf: Buffer): { ext: string; mime: string } | null {
+  if (buf.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return { ext: 'png', mime: 'image/png' };
+  }
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { ext: 'jpg', mime: 'image/jpeg' };
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { ext: 'webp', mime: 'image/webp' };
+  }
+  return null;
 }
 
 function computeFileSha256(filePath: string): Promise<string> {
@@ -284,7 +327,7 @@ const upload = multer({
   limits: {
     fileSize: MAX_APK_BYTES,
     files: 1,
-    fields: 5,
+    fields: 6,
   },
   fileFilter: (_req, file, cb) => {
     if (!file.originalname.toLowerCase().endsWith('.apk')) {
@@ -292,6 +335,14 @@ const upload = multer({
       return;
     }
     cb(null, true);
+  },
+});
+
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_LOGO_BYTES,
+    files: 1,
   },
 });
 
@@ -307,7 +358,7 @@ async function startServer() {
   app.get('/api/auth/status', (req, res) => {
     const envConfigured = hasEnvAdminPassword();
     const claimed = hasClaimedAdminPassword();
-    const authenticated = verifyToken(extractBearer(req));
+    const authenticated = isRequestAdmin(req);
     res.json({
       configured: envConfigured || claimed,
       needsSetup: !envConfigured && !claimed,
@@ -387,8 +438,9 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  app.get('/api/apks', (_req, res) => {
-    const records = readMetadata();
+  app.get('/api/apks', (req, res) => {
+    const admin = isRequestAdmin(req);
+    const records = readMetadata().filter((item) => admin || item.isPublic !== false);
     res.json({ apks: records.map(toPublicApk) });
   });
 
@@ -399,7 +451,7 @@ async function startServer() {
       return;
     }
     const found = readMetadata().find((item) => item.id === id);
-    if (!found) {
+    if (!found || (found.isPublic === false && !isRequestAdmin(req))) {
       res.status(404).json({ error: 'APK not found.' });
       return;
     }
@@ -434,12 +486,14 @@ async function startServer() {
 
     pendingUploads.set(uploadId, {
       id: uploadId,
+      appName: sanitizeText(req.body?.appName, 80),
       fileName: sanitizeFileName(rawName),
       size,
       totalChunks,
       receivedChunks: new Set<number>(),
       version: sanitizeText(req.body?.version, 40),
       notes: sanitizeText(req.body?.notes, 280),
+      isPublic: req.body?.isPublic !== false,
       partPath,
       createdAt: Date.now(),
     });
@@ -544,6 +598,7 @@ async function startServer() {
       const sha256 = await computeFileSha256(finalPath);
       const record: ApkRecord = {
         id,
+        appName: pending.appName,
         fileName: pending.fileName,
         storageName,
         size: pending.size,
@@ -552,6 +607,7 @@ async function startServer() {
         downloads: 0,
         version: pending.version,
         notes: pending.notes,
+        isPublic: pending.isPublic,
       };
 
       const records = readMetadata();
@@ -574,6 +630,165 @@ async function startServer() {
     }
     cleanupPendingUpload(uploadId);
     res.json({ ok: true });
+  });
+
+  // Upload or replace App Logo for an APK (PNG, JPEG, WebP up to 2 MB)
+  app.post('/api/apks/:id/logo', requireAdmin, logoUpload.single('logo'), (req, res) => {
+    const { id } = req.params;
+    if (!ID_REGEX.test(id)) {
+      res.status(400).json({ error: 'Invalid APK identifier.' });
+      return;
+    }
+
+    const file = req.file;
+    if (!file || !Buffer.isBuffer(file.buffer)) {
+      res.status(400).json({ error: 'Please select a PNG, JPG, or WebP logo image.' });
+      return;
+    }
+
+    const detected = detectImageType(file.buffer);
+    if (!detected) {
+      res.status(400).json({ error: 'Invalid image format. Only PNG, JPEG, and WebP logos are allowed.' });
+      return;
+    }
+
+    const records = readMetadata();
+    const index = records.findIndex((item) => item.id === id);
+    if (index === -1) {
+      res.status(404).json({ error: 'APK build not found.' });
+      return;
+    }
+
+    const current = records[index];
+    if (current.logoName) {
+      try {
+        const oldPath = confinePath(LOGOS_DIR, current.logoName);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      } catch {
+        // ignore missing old logo
+      }
+    }
+
+    const logoName = `${id}-${crypto.randomBytes(4).toString('hex')}.${detected.ext}`;
+    const logoPath = confinePath(LOGOS_DIR, logoName);
+    fs.writeFileSync(logoPath, file.buffer);
+
+    records[index] = {
+      ...current,
+      logoName,
+      logoMime: detected.mime,
+    };
+    writeMetadata(records);
+
+    res.json({ apk: toPublicApk(records[index]) });
+  });
+
+  app.delete('/api/apks/:id/logo', requireAdmin, (req, res) => {
+    const { id } = req.params;
+    if (!ID_REGEX.test(id)) {
+      res.status(400).json({ error: 'Invalid APK identifier.' });
+      return;
+    }
+
+    const records = readMetadata();
+    const index = records.findIndex((item) => item.id === id);
+    if (index === -1) {
+      res.status(404).json({ error: 'APK build not found.' });
+      return;
+    }
+
+    const current = records[index];
+    if (current.logoName) {
+      try {
+        const oldPath = confinePath(LOGOS_DIR, current.logoName);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      } catch {
+        // ignore missing file
+      }
+    }
+
+    records[index] = { ...current, logoName: undefined, logoMime: undefined };
+    writeMetadata(records);
+
+    res.json({ apk: toPublicApk(records[index]) });
+  });
+
+  app.get('/api/apks/:id/logo', (req, res) => {
+    const { id } = req.params;
+    if (!ID_REGEX.test(id)) {
+      res.status(400).json({ error: 'Invalid APK identifier.' });
+      return;
+    }
+
+    const record = readMetadata().find((item) => item.id === id);
+    if (!record || !record.logoName) {
+      res.status(404).json({ error: 'Logo not found.' });
+      return;
+    }
+    if (record.isPublic === false && !isRequestAdmin(req)) {
+      res.status(404).json({ error: 'Logo not found.' });
+      return;
+    }
+
+    let logoPath: string;
+    try {
+      logoPath = confinePath(LOGOS_DIR, record.logoName);
+    } catch {
+      res.status(500).json({ error: 'Invalid logo path.' });
+      return;
+    }
+
+    if (!fs.existsSync(logoPath)) {
+      res.status(404).json({ error: 'Logo file missing.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', record.logoMime || 'image/png');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(logoPath);
+  });
+
+  // Update APK details (appName, version, notes, isPublic)
+  app.patch('/api/apks/:id', requireAdmin, (req, res) => {
+    const { id } = req.params;
+    if (!ID_REGEX.test(id)) {
+      res.status(400).json({ error: 'Invalid APK identifier.' });
+      return;
+    }
+
+    const records = readMetadata();
+    const index = records.findIndex((item) => item.id === id);
+    if (index === -1) {
+      res.status(404).json({ error: 'APK build not found.' });
+      return;
+    }
+
+    const current = records[index];
+    const updated: ApkRecord = {
+      ...current,
+      appName:
+        'appName' in req.body
+          ? sanitizeText(req.body.appName, 80)
+          : current.appName,
+      version:
+        'version' in req.body
+          ? sanitizeText(req.body.version, 40)
+          : current.version,
+      notes:
+        'notes' in req.body
+          ? sanitizeText(req.body.notes, 280)
+          : current.notes,
+      isPublic:
+        typeof req.body?.isPublic === 'boolean'
+          ? req.body.isPublic
+          : current.isPublic !== false,
+    };
+
+    records[index] = updated;
+    writeMetadata(records);
+
+    res.json({ apk: toPublicApk(updated) });
   });
 
   // Single-request upload fallback (for files under proxy limit)
@@ -601,6 +816,7 @@ async function startServer() {
       const sha256 = await computeFileSha256(finalPath);
       const record: ApkRecord = {
         id,
+        appName: sanitizeText(req.body?.appName, 80),
         fileName: sanitizeFileName(file.originalname),
         storageName,
         size: file.size,
@@ -609,6 +825,7 @@ async function startServer() {
         downloads: 0,
         version: sanitizeText(req.body?.version, 40),
         notes: sanitizeText(req.body?.notes, 280),
+        isPublic: req.body?.isPublic !== 'false',
       };
 
       const records = readMetadata();
@@ -644,6 +861,11 @@ async function startServer() {
     }
 
     const record = records[index];
+    if (record.isPublic === false && !isRequestAdmin(req)) {
+      res.status(404).json({ error: 'APK build not found.' });
+      return;
+    }
+
     let filePath: string;
     try {
       filePath = confinePath(UPLOADS_DIR, record.storageName);
@@ -696,13 +918,24 @@ async function startServer() {
       // ignore if file already missing
     }
 
+    if (removed.logoName) {
+      try {
+        const logoPath = confinePath(LOGOS_DIR, removed.logoName);
+        if (fs.existsSync(logoPath)) {
+          fs.unlinkSync(logoPath);
+        }
+      } catch {
+        // ignore if logo already missing
+      }
+    }
+
     res.json({ ok: true, id });
   });
 
   app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
-        res.status(413).json({ error: 'File exceeds the 200 MB maximum size limit.' });
+        res.status(413).json({ error: 'File exceeds the maximum allowed upload size.' });
         return;
       }
       res.status(400).json({ error: err.message });

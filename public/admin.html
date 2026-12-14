@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="hi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel — APK Bazaar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a href="/" class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M17.523 15.3414c-.5511 0-.9993-.4486-.9993-.9997s.4483-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993s-.4482.9997-.9993.9997m-11.046 0c-.5511 0-.9993-.4486-.9993-.9997s.4482-.9993.9993-.9993c.5511 0 .9993.4482.9993.9993s-.4483.9997-.9993.9997m11.4045-6.02l1.9973-3.4592a.416.416 0 00-.1521-.5676.416.416 0 00-.5676.1521l-2.0223 3.503C15.5902 8.2439 13.8533 7.8508 12 7.8508s-3.5902.3931-5.1367 1.0989L4.841 5.4467a.4161.4161 0 00-.5677-.1521.4157.4157 0 00-.1521.5676l1.9973 3.4592C2.6889 11.1867.3432 14.6589 0 18.761h24c-.3435-4.1021-2.6892-7.5743-6.1185-9.4396"
+              />
+            </svg>
+          </span>
+          <span>APK Bazaar Admin</span>
+        </a>
+
+        <div style="display:flex;align-items:center;gap:10px;">
+          <a href="/" class="nav-action">Public Store Dekhein</a>
+          <button id="logout-btn" type="button" class="nav-action hidden">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- Auth View -->
+      <section id="auth-section" class="panel-card auth-card hidden">
+        <h1 id="auth-heading" style="margin:0 0 6px;font-size:1.35rem;">Admin Login</h1>
+        <p id="auth-subtitle" class="section-meta" style="margin:0 0 18px;">
+          Apps upload, edit aur delete karne ke liye login karein.
+        </p>
+
+        <div id="auth-error" class="alert alert-error hidden" role="alert"></div>
+
+        <form id="auth-form">
+          <div class="form-group">
+            <label for="auth-user" class="form-label">Username</label>
+            <input
+              id="auth-user"
+              type="text"
+              class="form-control"
+              required
+              autocomplete="username"
+              placeholder="Admin username"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="auth-pass" class="form-label">Password</label>
+            <input
+              id="auth-pass"
+              type="password"
+              class="form-control"
+              required
+              autocomplete="current-password"
+              placeholder="Admin password"
+            />
+          </div>
+
+          <button id="auth-submit-btn" type="submit" class="btn-primary" style="width:100%;">
+            Login Karein
+          </button>
+        </form>
+      </section>
+
+      <!-- Dashboard View -->
+      <section id="dashboard-section" class="hidden">
+        <div id="dash-alert" class="alert hidden" role="status"></div>
+
+        <div class="admin-grid">
+          <!-- Upload / Edit Form -->
+          <div class="panel-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;">
+              <h2 id="form-heading" style="margin:0;font-size:1.15rem;">Naya App Upload Karein</h2>
+              <button id="cancel-edit-btn" type="button" class="btn-secondary hidden">
+                Edit Radd Karein
+              </button>
+            </div>
+
+            <form id="app-form">
+              <input id="edit-app-id" type="hidden" value="" />
+
+              <div class="form-group">
+                <label for="app-name" class="form-label">App ka Naam *</label>
+                <input id="app-name" type="text" class="form-control" required maxlength="80" placeholder="Jaise: Alfa Editor Pro" />
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="app-dev" class="form-label">Developer *</label>
+                  <input id="app-dev" type="text" class="form-control" required maxlength="80" placeholder="Jaise: Alfa Studio" />
+                </div>
+                <div class="form-group">
+                  <label for="app-version" class="form-label">Version *</label>
+                  <input id="app-version" type="text" class="form-control" required maxlength="32" placeholder="Jaise: 1.0.0" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="app-category" class="form-label">Category</label>
+                <select id="app-category" class="form-control">
+                  <option value="Games">Games</option>
+                  <option value="Tools">Tools</option>
+                  <option value="Social">Social</option>
+                  <option value="Education">Education</option>
+                  <option value="Entertainment">Entertainment</option>
+                  <option value="Productivity">Productivity</option>
+                  <option value="Finance">Finance</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="app-desc" class="form-label">Description</label>
+                <textarea id="app-desc" class="form-control" maxlength="2000" placeholder="App ke features aur jankari likhein..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="app-whats-new" class="form-label">What's New (Naya kya hai)</label>
+                <textarea id="app-whats-new" class="form-control" maxlength="1000" placeholder="Is version me kya naya hai..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="app-apk" class="form-label" id="apk-label">APK File (.apk, max 500 MB) *</label>
+                <input id="app-apk" type="file" class="form-control" />
+              </div>
+
+              <div class="form-group">
+                <label for="app-icon" class="form-label">App Icon (PNG/JPG/WebP)</label>
+                <input id="app-icon" type="file" class="form-control" accept="image/png,image/jpeg,image/webp" />
+              </div>
+
+              <div class="form-group">
+                <label for="app-shots" class="form-label">Screenshots (max 8, PNG/JPG/WebP)</label>
+                <input id="app-shots" type="file" class="form-control" accept="image/png,image/jpeg,image/webp" multiple />
+              </div>
+
+              <div id="upload-progress-box" class="progress-box hidden">
+                <div class="progress-head">
+                  <span id="progress-label">Upload ho raha hai...</span>
+                  <span id="progress-pct" class="mono">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="progress-fill" class="progress-fill"></div>
+                </div>
+              </div>
+
+              <button id="submit-app-btn" type="submit" class="btn-primary" style="width:100%;">
+                App Publish Karein
+              </button>
+            </form>
+          </div>
+
+          <!-- Apps Table -->
+          <div class="panel-card">
+            <div class="section-header" style="margin-bottom:12px;">
+              <h2 style="margin:0;font-size:1.15rem;">Uploaded Apps</h2>
+              <span id="admin-count" class="section-meta mono">0 apps</span>
+            </div>
+
+            <div class="table-wrap">
+              <table class="apps-table">
+                <thead>
+                  <tr>
+                    <th>App</th>
+                    <th>Category</th>
+                    <th>Size</th>
+                    <th>Downloads</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-apps-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const CHUNK_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB chunks
+      let needsSetup = false;
+      let adminApps = [];
+
+      const authSection = document.getElementById('auth-section');
+      const authHeading = document.getElementById('auth-heading');
+      const authSubtitle = document.getElementById('auth-subtitle');
+      const authSubmitBtn = document.getElementById('auth-submit-btn');
+      const authError = document.getElementById('auth-error');
+      const authForm = document.getElementById('auth-form');
+      const authUser = document.getElementById('auth-user');
+      const authPass = document.getElementById('auth-pass');
+
+      const dashboardSection = document.getElementById('dashboard-section');
+      const logoutBtn = document.getElementById('logout-btn');
+      const dashAlert = document.getElementById('dash-alert');
+
+      const appForm = document.getElementById('app-form');
+      const editAppId = document.getElementById('edit-app-id');
+      const formHeading = document.getElementById('form-heading');
+      const cancelEditBtn = document.getElementById('cancel-edit-btn');
+      const apkLabel = document.getElementById('apk-label');
+      const submitAppBtn = document.getElementById('submit-app-btn');
+
+      const nameInput = document.getElementById('app-name');
+      const devInput = document.getElementById('app-dev');
+      const verInput = document.getElementById('app-version');
+      const catInput = document.getElementById('app-category');
+      const descInput = document.getElementById('app-desc');
+      const whatsNewInput = document.getElementById('app-whats-new');
+      const apkInput = document.getElementById('app-apk');
+      const iconInput = document.getElementById('app-icon');
+      const shotsInput = document.getElementById('app-shots');
+
+      const progressBox = document.getElementById('upload-progress-box');
+      const progressLabel = document.getElementById('progress-label');
+      const progressPct = document.getElementById('progress-pct');
+      const progressFill = document.getElementById('progress-fill');
+
+      const adminCount = document.getElementById('admin-count');
+      const adminAppsBody = document.getElementById('admin-apps-body');
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeMediaUrl(url) {
+        if (typeof url !== 'string') return '';
+        if (url.startsWith('/media/') || url.startsWith('/download/')) {
+          return url;
+        }
+        return '';
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        const exp = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        const val = bytes / Math.pow(1024, exp);
+        return `${val >= 100 || exp === 0 ? val.toFixed(0) : val.toFixed(1)} ${units[exp]}`;
+      }
+
+      function showDashAlert(message, type) {
+        dashAlert.textContent = message;
+        dashAlert.className = `alert ${type === 'error' ? 'alert-error' : 'alert-success'}`;
+        dashAlert.classList.remove('hidden');
+      }
+
+      function hideDashAlert() {
+        dashAlert.classList.add('hidden');
+      }
+
+      function resetFormToCreate() {
+        appForm.reset();
+        editAppId.value = '';
+        formHeading.textContent = 'Naya App Upload Karein';
+        apkLabel.textContent = 'APK File (.apk, max 500 MB) *';
+        submitAppBtn.textContent = 'App Publish Karein';
+        cancelEditBtn.classList.add('hidden');
+      }
+
+      function startEditApp(id) {
+        const target = adminApps.find((a) => a.id === id);
+        if (!target) return;
+        hideDashAlert();
+        editAppId.value = target.id;
+        nameInput.value = target.name || '';
+        devInput.value = target.developer || '';
+        verInput.value = target.version || '';
+        catInput.value = target.category || 'Other';
+        descInput.value = target.description || '';
+        whatsNewInput.value = target.whatsNew || '';
+        apkInput.value = '';
+        iconInput.value = '';
+        shotsInput.value = '';
+
+        formHeading.textContent = `Edit: ${target.name}`;
+        apkLabel.textContent = 'Nayi APK File (optional, max 500 MB)';
+        submitAppBtn.textContent = 'Changes Save Karein';
+        cancelEditBtn.classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function renderAdminTable() {
+        adminCount.textContent = `${adminApps.length} ${adminApps.length === 1 ? 'app' : 'apps'}`;
+        if (adminApps.length === 0) {
+          adminAppsBody.innerHTML = `
+            <tr>
+              <td colspan="5" style="text-align:center;color:var(--muted);padding:28px 12px;">
+                Abhi koi app upload nahi hua hai.
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        adminAppsBody.innerHTML = adminApps
+          .map((app) => {
+            const iconSrc = safeMediaUrl(app.iconUrl);
+            const iconHtml = iconSrc
+              ? `<img src="${escapeHtml(iconSrc)}" alt="" class="table-icon" />`
+              : `<div class="table-icon app-icon-fallback" style="display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;">APK</div>`;
+
+            return `
+              <tr>
+                <td>
+                  <div class="table-app-cell">
+                    ${iconHtml}
+                    <div style="min-width:0;">
+                      <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">
+                        ${escapeHtml(app.name)}
+                      </div>
+                      <div class="mono" style="font-size:0.75rem;color:var(--muted);">
+                        ${escapeHtml(app.developer)} · v${escapeHtml(app.version)}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>${escapeHtml(app.category)}</td>
+                <td class="mono">${escapeHtml(formatBytes(app.size))}</td>
+                <td class="mono">${Number(app.downloads || 0)}</td>
+                <td>
+                  <div class="table-actions">
+                    <a href="/#/app/${encodeURIComponent(app.id)}" class="btn-secondary" style="min-height:38px;padding:0 12px;font-size:0.8rem;">View</a>
+                    <button type="button" class="btn-secondary edit-btn" data-id="${escapeHtml(app.id)}" style="min-height:38px;padding:0 12px;font-size:0.8rem;">Edit</button>
+                    <button type="button" class="btn-danger delete-btn" data-id="${escapeHtml(app.id)}" style="min-height:38px;padding:0 12px;font-size:0.8rem;">Delete</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+
+      async function loadAdminApps() {
+        try {
+          const res = await fetch('/api/admin/apps');
+          if (res.status === 401) {
+            showAuth();
+            return;
+          }
+          const data = await res.json();
+          adminApps = Array.isArray(data.apps) ? data.apps : [];
+          renderAdminTable();
+        } catch {
+          showDashAlert('Apps list load karne me error aaya.', 'error');
+        }
+      }
+
+      function showAuth() {
+        dashboardSection.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+        authSection.classList.remove('hidden');
+
+        if (needsSetup) {
+          authHeading.textContent = 'First-Time Admin Setup';
+          authSubtitle.textContent =
+            'Env variables set nahi hain — pehli baar apna admin username aur password banayein.';
+          authSubmitBtn.textContent = 'Account Banayein & Login Karein';
+        } else {
+          authHeading.textContent = 'Admin Login';
+          authSubtitle.textContent = 'Apps upload, edit aur delete karne ke liye login karein.';
+          authSubmitBtn.textContent = 'Login Karein';
+        }
+      }
+
+      function showDashboard() {
+        authSection.classList.add('hidden');
+        dashboardSection.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+        loadAdminApps();
+      }
+
+      async function checkStatus() {
+        try {
+          const res = await fetch('/api/admin/status');
+          const data = await res.json();
+          needsSetup = Boolean(data.needsSetup);
+          if (data.authenticated) {
+            showDashboard();
+          } else {
+            showAuth();
+          }
+        } catch {
+          showAuth();
+        }
+      }
+
+      function sendChunkWithXhr(uploadId, index, blob, completedBefore, totalBytes, hasImages) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable) {
+              const current = Math.min(totalBytes, completedBefore + ev.loaded);
+              const maxShare = hasImages ? 90 : 98;
+              const pct = Math.min(maxShare, Math.round((current / totalBytes) * maxShare));
+              progressFill.style.width = `${pct}%`;
+              progressPct.textContent = `${pct}% (${formatBytes(current)} / ${formatBytes(totalBytes)})`;
+            }
+          };
+
+          xhr.onload = () => {
+            if (xhr.status === 401) {
+              reject(new Error('SESSION_EXPIRED'));
+              return;
+            }
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+              return;
+            }
+            try {
+              const data = JSON.parse(xhr.responseText);
+              reject(new Error(data.error || `Chunk upload failed (HTTP ${xhr.status}).`));
+            } catch {
+              reject(new Error(`Chunk upload failed (HTTP ${xhr.status}).`));
+            }
+          };
+
+          xhr.onerror = () => reject(new Error('NETWORK_ERROR'));
+          xhr.open('PUT', `/api/admin/upload/${encodeURIComponent(uploadId)}/chunk/${index}`);
+          xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.send(blob);
+        });
+      }
+
+      async function uploadApkChunked(apkFile, hasImages) {
+        progressLabel.textContent = 'APK upload shuru ho raha hai...';
+        const totalChunks = Math.ceil(apkFile.size / CHUNK_SIZE_BYTES);
+
+        const initRes = await fetch('/api/admin/upload/init', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            fileName: apkFile.name,
+            size: apkFile.size,
+            totalChunks,
+          }),
+        });
+
+        if (initRes.status === 401) throw new Error('SESSION_EXPIRED');
+        const initData = await initRes.json().catch(() => ({}));
+        if (!initRes.ok || !initData.uploadId) {
+          throw new Error(initData.error || `Upload shuru nahi ho saka (HTTP ${initRes.status}).`);
+        }
+
+        const uploadId = initData.uploadId;
+        const chunkSize = initData.chunkSize || CHUNK_SIZE_BYTES;
+        progressLabel.textContent = 'APK upload ho raha hai...';
+
+        let completed = 0;
+        try {
+          for (let i = 0; i < totalChunks; i++) {
+            const start = i * chunkSize;
+            const end = Math.min(apkFile.size, start + chunkSize);
+            const blob = apkFile.slice(start, end);
+
+            let attempt = 0;
+            while (true) {
+              try {
+                await sendChunkWithXhr(uploadId, i, blob, completed, apkFile.size, hasImages);
+                break;
+              } catch (err) {
+                if (err.message === 'SESSION_EXPIRED') throw err;
+                attempt += 1;
+                if (attempt >= 3 || err.message !== 'NETWORK_ERROR') {
+                  throw new Error(
+                    err.message === 'NETWORK_ERROR'
+                      ? 'Network connection beech me toot gaya. Dobara try karein.'
+                      : err.message,
+                  );
+                }
+                await new Promise((r) => window.setTimeout(r, 800 * attempt));
+              }
+            }
+            completed = end;
+          }
+
+          progressLabel.textContent = 'APK verify ho raha hai...';
+          const compRes = await fetch(
+            `/api/admin/upload/${encodeURIComponent(uploadId)}/complete`,
+            {
+              method: 'POST',
+              headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            },
+          );
+          if (compRes.status === 401) throw new Error('SESSION_EXPIRED');
+          const compData = await compRes.json().catch(() => ({}));
+          if (!compRes.ok || !compData.chunkedApkId) {
+            throw new Error(compData.error || `APK verify nahi ho saka (HTTP ${compRes.status}).`);
+          }
+          return compData.chunkedApkId;
+        } catch (err) {
+          fetch(`/api/admin/upload/${encodeURIComponent(uploadId)}`, {
+            method: 'DELETE',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          }).catch(() => {});
+          throw err;
+        }
+      }
+
+      function sendFormWithXhr(method, url, formData) {
+        return new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.upload.onprogress = (ev) => {
+            if (ev.lengthComputable) {
+              const pct = Math.min(100, Math.max(90, Math.round(90 + (ev.loaded / ev.total) * 10)));
+              progressFill.style.width = `${pct}%`;
+              progressPct.textContent = `${pct}%`;
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status === 401) {
+              reject(new Error('SESSION_EXPIRED'));
+              return;
+            }
+            try {
+              const data = JSON.parse(xhr.responseText);
+              if (xhr.status >= 200 && xhr.status < 300) {
+                resolve(data);
+              } else {
+                reject(new Error(data.error || `Error HTTP ${xhr.status}`));
+              }
+            } catch {
+              reject(new Error(`Server se unexpected response (HTTP ${xhr.status}).`));
+            }
+          };
+          xhr.onerror = () => reject(new Error('Network error: metadata/images upload poora nahi ho saka.'));
+          xhr.open(method, url);
+          xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+          xhr.send(formData);
+        });
+      }
+
+      authForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        authError.classList.add('hidden');
+        const endpoint = needsSetup ? '/api/admin/setup' : '/api/admin/login';
+
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+              username: authUser.value.trim(),
+              password: authPass.value,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            authError.textContent = data.error || 'Login failed.';
+            authError.classList.remove('hidden');
+            return;
+          }
+          needsSetup = false;
+          authForm.reset();
+          showDashboard();
+        } catch {
+          authError.textContent = 'Network error. Dobara koshish karein.';
+          authError.classList.remove('hidden');
+        }
+      });
+
+      logoutBtn.addEventListener('click', async () => {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        showAuth();
+      });
+
+      cancelEditBtn.addEventListener('click', resetFormToCreate);
+
+      appForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideDashAlert();
+
+        const isEdit = Boolean(editAppId.value);
+        const apkFile = apkInput.files?.[0];
+        const iconFile = iconInput.files?.[0];
+        const shotFiles = Array.from(shotsInput.files || []);
+
+        if (!isEdit && !apkFile) {
+          showDashAlert('Naye app ke liye .apk file chunein.', 'error');
+          return;
+        }
+        if (apkFile) {
+          if (!apkFile.name.toLowerCase().endsWith('.apk')) {
+            showDashAlert('Sirf .apk file upload kar sakte hain.', 'error');
+            return;
+          }
+          if (apkFile.size > 500 * 1024 * 1024) {
+            showDashAlert('APK file 500 MB se badi nahi ho sakti.', 'error');
+            return;
+          }
+        }
+        if (shotFiles.length > 8) {
+          showDashAlert('Zyada se zyada 8 screenshots upload kar sakte hain.', 'error');
+          return;
+        }
+
+        const hasImages = Boolean(iconFile || shotFiles.length > 0);
+        progressBox.classList.remove('hidden');
+        progressFill.style.width = '0%';
+        progressPct.textContent = '0%';
+        submitAppBtn.disabled = true;
+
+        try {
+          let chunkedApkId = null;
+          if (apkFile) {
+            chunkedApkId = await uploadApkChunked(apkFile, hasImages);
+          }
+
+          progressLabel.textContent = 'App details aur images save ho rahi hain...';
+          const formData = new FormData();
+          formData.append('name', nameInput.value.trim());
+          formData.append('developer', devInput.value.trim());
+          formData.append('version', verInput.value.trim());
+          formData.append('category', catInput.value);
+          formData.append('description', descInput.value.trim());
+          formData.append('whatsNew', whatsNewInput.value.trim());
+          if (chunkedApkId) formData.append('chunkedApkId', chunkedApkId);
+          if (iconFile) formData.append('icon', iconFile);
+          for (const shot of shotFiles) {
+            formData.append('screenshots', shot);
+          }
+
+          const method = isEdit ? 'PUT' : 'POST';
+          const url = isEdit
+            ? `/api/admin/apps/${encodeURIComponent(editAppId.value)}`
+            : '/api/admin/apps';
+
+          await sendFormWithXhr(method, url, formData);
+
+          progressFill.style.width = '100%';
+          progressPct.textContent = '100%';
+          resetFormToCreate();
+          showDashAlert(
+            isEdit ? 'App safaltapoorvak update ho gaya!' : 'Naya app safaltapoorvak publish ho gaya!',
+            'success',
+          );
+          loadAdminApps();
+        } catch (err) {
+          if (err.message === 'SESSION_EXPIRED') {
+            showAuth();
+          } else {
+            showDashAlert(err.message || 'Upload failed.', 'error');
+          }
+        } finally {
+          submitAppBtn.disabled = false;
+          progressBox.classList.add('hidden');
+        }
+      });
+
+      adminAppsBody.addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('.edit-btn');
+        if (editBtn) {
+          startEditApp(editBtn.getAttribute('data-id'));
+          return;
+        }
+
+        const delBtn = e.target.closest('.delete-btn');
+        if (delBtn) {
+          const id = delBtn.getAttribute('data-id');
+          if (!delBtn.dataset.confirming) {
+            delBtn.dataset.confirming = '1';
+            delBtn.textContent = 'Confirm?';
+            window.setTimeout(() => {
+              if (delBtn.isConnected && delBtn.dataset.confirming) {
+                delete delBtn.dataset.confirming;
+                delBtn.textContent = 'Delete';
+              }
+            }, 3500);
+            return;
+          }
+
+          delBtn.disabled = true;
+          delBtn.textContent = 'Deleting...';
+          try {
+            const res = await fetch(`/api/admin/apps/${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            if (res.status === 401) {
+              showAuth();
+              return;
+            }
+            const data = await res.json();
+            if (!res.ok) {
+              showDashAlert(data.error || 'Delete failed.', 'error');
+              return;
+            }
+            if (editAppId.value === id) {
+              resetFormToCreate();
+            }
+            showDashAlert('App aur uski saari files delete kar di gayin.', 'success');
+            loadAdminApps();
+          } catch {
+            showDashAlert('Network error during delete.', 'error');
+          }
+        }
+      });
+
+      checkStatus();
+    </script>
+  </body>
+</html>

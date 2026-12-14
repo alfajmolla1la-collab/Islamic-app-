@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, Copy, Download, Link2 } from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Check, Copy, Download, EyeOff, Globe, ImagePlus, Link2 } from 'lucide-react';
 import type { ApkItem } from '../types/apk';
 import {
   buildDirectDownloadLink,
@@ -13,10 +13,22 @@ import { QrCodeCard } from './QrCodeCard';
 interface FeaturedBuildCardProps {
   apk: ApkItem | null;
   loading: boolean;
+  isAdmin: boolean;
+  onUpdateLogo: (id: string, file: File) => Promise<void>;
+  onTogglePublic: (id: string, nextPublic: boolean) => Promise<void>;
 }
 
-export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
+export function FeaturedBuildCard({
+  apk,
+  loading,
+  isAdmin,
+  onUpdateLogo,
+  onTogglePublic,
+}: FeaturedBuildCardProps) {
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const [copiedMode, setCopiedMode] = useState<'share' | 'direct' | 'sha' | null>(null);
+  const [updatingLogo, setUpdatingLogo] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
 
   const copyText = async (text: string, mode: 'share' | 'direct' | 'sha') => {
     try {
@@ -27,6 +39,28 @@ export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
       }, 2200);
     } catch {
       // ignore clipboard denial
+    }
+  };
+
+  const handleLogoFileSelected = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !apk) return;
+    setUpdatingLogo(true);
+    try {
+      await onUpdateLogo(apk.id, file);
+    } finally {
+      setUpdatingLogo(false);
+    }
+  };
+
+  const handleTogglePublic = async () => {
+    if (!apk || togglingVisibility) return;
+    setTogglingVisibility(true);
+    try {
+      await onTogglePublic(apk.id, !apk.isPublic);
+    } finally {
+      setTogglingVisibility(false);
     }
   };
 
@@ -49,10 +83,10 @@ export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-semibold text-[#F2F7F4] text-balance">
-              No APK builds published yet
+              No public APK builds available yet
             </h1>
             <p className="text-sm text-[#8FA197] mt-1 max-w-xl">
-              Unlock Admin below to upload your first Android .apk package and generate a shareable download link and QR code.
+              Unlock Admin below to upload your first Android .apk package, add an app logo, and generate a public download link and QR code.
             </p>
           </div>
         </div>
@@ -62,6 +96,7 @@ export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
 
   const shareUrl = buildShareLink(apk.id);
   const directUrl = buildDirectDownloadLink(apk.downloadUrl);
+  const displayTitle = apk.appName || apk.fileName;
 
   return (
     <section
@@ -70,18 +105,43 @@ export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
     >
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-6">
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-medium text-[#3DDC84] mb-1.5">
-            Ready for Android install
-          </p>
+          <div className="flex items-start gap-4">
+            <div className="relative shrink-0">
+              {apk.logoUrl ? (
+                <img
+                  src={apk.logoUrl}
+                  alt={`${displayTitle} app logo`}
+                  referrerPolicy="no-referrer"
+                  className="w-16 h-16 rounded-2xl object-cover border border-[#26332D] bg-[#0A0D0C]"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-[#18231D] border border-[#26382E] flex items-center justify-center text-[#3DDC84]">
+                  <AndroidIcon className="w-9 h-9" />
+                </div>
+              )}
+            </div>
 
-          <h1
-            id="featured-apk-title"
-            className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F2F7F4] break-words text-balance"
-          >
-            {apk.fileName}
-          </h1>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-[#3DDC84] mb-1">
+                {apk.isPublic ? 'Public Android release' : 'Hidden draft (admin only)'}
+              </p>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#A2B3AA] mt-2.5 font-mono-tabular">
+              <h1
+                id="featured-apk-title"
+                className="text-2xl sm:text-3xl font-bold tracking-tight text-[#F2F7F4] break-words text-balance"
+              >
+                {displayTitle}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#A2B3AA] mt-3.5 font-mono-tabular">
+            {apk.appName && (
+              <>
+                <span className="text-[#C8D4CD]">{apk.fileName}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <span>{formatBytes(apk.size)}</span>
             <span aria-hidden="true">·</span>
             <span>{formatUploadDateTime(apk.uploadedAt)}</span>
@@ -131,6 +191,46 @@ export function FeaturedBuildCard({ apk, loading }: FeaturedBuildCardProps) {
               )}
             </button>
           </div>
+
+          {isAdmin && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleLogoFileSelected}
+                className="sr-only"
+              />
+              <button
+                type="button"
+                disabled={updatingLogo}
+                onClick={() => logoInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#161D1A] hover:bg-[#1E2824] border border-[#26322C] text-xs font-medium text-[#D4E2DA] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <ImagePlus className="w-3.5 h-3.5 text-[#3DDC84]" aria-hidden="true" />
+                {updatingLogo ? 'Saving Logo...' : apk.logoUrl ? 'Change App Logo' : 'Add App Logo'}
+              </button>
+
+              <button
+                type="button"
+                disabled={togglingVisibility}
+                onClick={handleTogglePublic}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#161D1A] hover:bg-[#1E2824] border border-[#26322C] text-xs font-medium text-[#D4E2DA] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {apk.isPublic ? (
+                  <>
+                    <Globe className="w-3.5 h-3.5 text-[#3DDC84]" aria-hidden="true" />
+                    Public (Click to Hide)
+                  </>
+                ) : (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                    Hidden (Make Public)
+                  </>
+                )}
+              </button>
+            </div>
+          )}
 
           <div className="mt-5 pt-4 border-t border-[#202925] space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">

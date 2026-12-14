@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, QrCode, Search, Trash2 } from 'lucide-react';
 import type { ApkItem } from '../types/apk';
 import { formatBytes, formatUploadDate } from '../utils/format';
+import { AndroidIcon } from './AndroidIcon';
 
 interface ApkListProps {
   apks: ApkItem[];
@@ -27,6 +28,7 @@ export function ApkList({
     ? apks.filter(
         (item) =>
           item.fileName.toLowerCase().includes(normalizedQuery) ||
+          (item.appName && item.appName.toLowerCase().includes(normalizedQuery)) ||
           (item.version && item.version.toLowerCase().includes(normalizedQuery)),
       )
     : apks;
@@ -78,7 +80,7 @@ export function ApkList({
       {filtered.length === 0 ? (
         <div className="px-5 py-10 text-center text-sm text-[#8FA197]">
           {apks.length === 0
-            ? 'Uploaded APK files will appear here for testing and distribution.'
+            ? 'Uploaded APK files will appear here for public download.'
             : 'No APK files match your filter.'}
         </div>
       ) : (
@@ -87,6 +89,7 @@ export function ApkList({
             const isSelected = item.id === selectedId;
             const isConfirming = confirmDeleteId === item.id;
             const isDeleting = deletingId === item.id;
+            const label = item.appName || item.fileName;
 
             return (
               <li
@@ -99,33 +102,52 @@ export function ApkList({
                   <button
                     type="button"
                     onClick={() => onSelect(item.id)}
-                    className="text-left min-w-0 flex-1 min-h-[44px] flex flex-col justify-center cursor-pointer group"
+                    className="text-left min-w-0 flex-1 min-h-[44px] flex items-center gap-3 cursor-pointer group"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    {item.logoUrl ? (
+                      <img
+                        src={item.logoUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 rounded-xl object-cover border border-[#26332D] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-xl bg-[#18231D] border border-[#26382E] flex items-center justify-center text-[#3DDC84] shrink-0">
+                        <AndroidIcon className="w-5 h-5" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
                       <span
-                        className={`text-sm font-medium truncate transition-colors ${
+                        className={`block text-sm font-medium truncate transition-colors ${
                           isSelected
                             ? 'text-[#3DDC84]'
                             : 'text-[#F2F7F4] group-hover:text-[#3DDC84]'
                         }`}
                       >
-                        {item.fileName}
+                        {label}
                       </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#8FA197] font-mono-tabular mt-1">
-                      <span>{formatBytes(item.size)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatUploadDate(item.uploadedAt)}</span>
-                      {item.version && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{item.version}</span>
-                        </>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {item.downloads} {item.downloads === 1 ? 'dl' : 'dls'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#8FA197] font-mono-tabular mt-0.5">
+                        <span>{formatBytes(item.size)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{formatUploadDate(item.uploadedAt)}</span>
+                        {item.version && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.version}</span>
+                          </>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {item.downloads} {item.downloads === 1 ? 'dl' : 'dls'}
+                        </span>
+                        {!item.isPublic && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-amber-400">Hidden</span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </button>
 
@@ -154,7 +176,7 @@ export function ApkList({
                         <button
                           type="button"
                           onClick={() => onSelect(item.id)}
-                          aria-label={`Show link and QR code for ${item.fileName}`}
+                          aria-label={`Show link and QR code for ${label}`}
                           className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                             isSelected
                               ? 'bg-[#1F2D26] text-[#3DDC84]'
@@ -167,7 +189,7 @@ export function ApkList({
                         <a
                           href={item.downloadUrl}
                           download={item.fileName}
-                          aria-label={`Download ${item.fileName}`}
+                          aria-label={`Download ${label}`}
                           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#3DDC84] hover:bg-[#1B2B22] transition-colors"
                         >
                           <Download className="w-4 h-4" aria-hidden="true" />
@@ -177,7 +199,7 @@ export function ApkList({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(item.id)}
-                            aria-label={`Delete ${item.fileName}`}
+                            aria-label={`Delete ${label}`}
                             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#8FA197] hover:text-red-400 hover:bg-red-950/40 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" aria-hidden="true" />

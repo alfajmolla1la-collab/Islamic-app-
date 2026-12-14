@@ -1,5 +1,6 @@
 export interface ApkItem {
   id: string;
+  appName: string | null;
   fileName: string;
   size: number;
   sha256: string;
@@ -7,6 +8,8 @@ export interface ApkItem {
   downloads: number;
   version: string | null;
   notes: string | null;
+  isPublic: boolean;
+  logoUrl: string | null;
   downloadUrl: string;
 }
 

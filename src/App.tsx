@@ -24,10 +24,13 @@ export default function App() {
   });
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const fetchApks = useCallback(async () => {
+  const fetchApks = useCallback(async (authToken: string | null) => {
     setLoadError(null);
     try {
-      const res = await fetch('/api/apks');
+      const headers: HeadersInit = authToken
+        ? { Authorization: `Bearer ${authToken}` }
+        : {};
+      const res = await fetch('/api/apks', { headers });
       if (!res.ok) throw new Error('Failed to load builds');
       const data = (await res.json()) as { apks?: ApkItem[] };
       const list = Array.isArray(data.apks) ? data.apks : [];
@@ -62,7 +65,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetchApks();
+    fetchApks(null);
     fetchAuthStatus(null);
   }, [fetchApks, fetchAuthStatus]);
 
@@ -92,6 +95,76 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleUpdateLogo = async (id: string, file: File) => {
+    if (!token) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setLoadError('App logo must be a PNG, JPG, or WebP image.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setLoadError('App logo must be smaller than 2 MB.');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('logo', file);
+
+    const res = await fetch(`/api/apks/${encodeURIComponent(id)}/logo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+
+    if (res.status === 401) {
+      handleSessionExpired();
+      return;
+    }
+
+    const data = (await res.json().catch(() => ({}))) as { apk?: ApkItem; error?: string };
+    if (!res.ok || !data.apk) {
+      setLoadError(data.error || 'Failed to update app logo.');
+      return;
+    }
+
+    setLoadError(null);
+    setApks((prev) => prev.map((item) => (item.id === id ? data.apk! : item)));
+  };
+
+  const handleTogglePublic = async (id: string, nextPublic: boolean) => {
+    if (!token) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    const res = await fetch(`/api/apks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ isPublic: nextPublic }),
+    });
+
+    if (res.status === 401) {
+      handleSessionExpired();
+      return;
+    }
+
+    const data = (await res.json().catch(() => ({}))) as { apk?: ApkItem; error?: string };
+    if (!res.ok || !data.apk) {
+      setLoadError(data.error || 'Failed to update visibility.');
+      return;
+    }
+
+    setLoadError(null);
+    setApks((prev) => prev.map((item) => (item.id === id ? data.apk! : item)));
+  };
+
   const handleDeleteApk = async (id: string) => {
     if (!token) {
       setAuthModalOpen(true);
@@ -106,9 +179,7 @@ export default function App() {
     });
 
     if (res.status === 401) {
-      setToken(null);
-      setAuthStatus((prev) => ({ ...prev, authenticated: false }));
-      setAuthModalOpen(true);
+      handleSessionExpired();
       return;
     }
 
@@ -138,6 +209,7 @@ export default function App() {
   const handleAuthenticated = (newToken: string) => {
     setToken(newToken);
     setAuthStatus({ configured: true, needsSetup: false, authenticated: true });
+    fetchApks(newToken);
   };
 
   const handleLogout = async () => {
@@ -154,6 +226,7 @@ export default function App() {
         // ignore logout network failure
       }
     }
+    fetchApks(null);
   };
 
   const handleSessionExpired = () => {
@@ -231,7 +304,7 @@ export default function App() {
             <span>{loadError}</span>
             <button
               type="button"
-              onClick={fetchApks}
+              onClick={() => fetchApks(token)}
               className="min-h-[36px] px-3 rounded-lg bg-red-900/50 hover:bg-red-900 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               Retry
@@ -241,7 +314,13 @@ export default function App() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 space-y-6">
-            <FeaturedBuildCard apk={selectedApk} loading={loadingApks} />
+            <FeaturedBuildCard
+              apk={selectedApk}
+              loading={loadingApks}
+              isAdmin={authStatus.authenticated}
+              onUpdateLogo={handleUpdateLogo}
+              onTogglePublic={handleTogglePublic}
+            />
 
             <UploadPanel
               isAuthenticated={authStatus.authenticated}
