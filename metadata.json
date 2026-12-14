@@ -1,0 +1,6 @@
+{
+  "name": "APKDrop",
+  "description": "Upload, share, and distribute Android APK builds with instant download links and QR codes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
