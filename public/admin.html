@@ -26,8 +26,9 @@
           <span>APK Bazaar Admin</span>
         </a>
 
-        <div style="display:flex;align-items:center;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <a href="/" class="nav-action">Public Store Dekhein</a>
+          <button id="toggle-pw-btn" type="button" class="nav-action hidden">Password Change</button>
           <button id="logout-btn" type="button" class="nav-action hidden">Logout</button>
         </div>
       </div>
@@ -52,31 +53,90 @@
               class="form-control"
               required
               autocomplete="username"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
               placeholder="Admin username"
             />
           </div>
 
           <div class="form-group">
             <label for="auth-pass" class="form-label">Password</label>
-            <input
-              id="auth-pass"
-              type="password"
-              class="form-control"
-              required
-              autocomplete="current-password"
-              placeholder="Admin password"
-            />
+            <div style="position:relative;">
+              <input
+                id="auth-pass"
+                type="password"
+                class="form-control"
+                style="padding-right:72px;"
+                required
+                autocomplete="current-password"
+                placeholder="Admin password"
+              />
+              <button
+                id="toggle-auth-pass"
+                type="button"
+                class="btn-secondary"
+                style="position:absolute;right:4px;top:50%;transform:translateY(-50%);min-height:36px;padding:0 10px;font-size:0.78rem;"
+              >
+                Show
+              </button>
+            </div>
           </div>
 
           <button id="auth-submit-btn" type="submit" class="btn-primary" style="width:100%;">
             Login Karein
           </button>
+
+          <p id="auth-env-hint" class="section-meta hidden" style="margin:12px 0 0;font-size:0.8rem;">
+            Login credentials Settings → Secrets (ADMIN_USER aur ADMIN_PASS) se verify ho rahe hain. Agar bhool gaye hain to wahan se update karein.
+          </p>
         </form>
       </section>
 
       <!-- Dashboard View -->
       <section id="dashboard-section" class="hidden">
         <div id="dash-alert" class="alert hidden" role="status"></div>
+
+        <!-- Password Change Card -->
+        <div id="pw-panel" class="panel-card hidden" style="margin-bottom:24px;max-width:520px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;">
+            <h2 style="margin:0;font-size:1.1rem;">Admin Password Change</h2>
+            <button id="close-pw-btn" type="button" class="btn-secondary" style="min-height:38px;padding:0 12px;">
+              Band Karein
+            </button>
+          </div>
+
+          <p id="pw-env-note" class="section-meta hidden" style="margin:0;">
+            Aapka username/password environment variables (ADMIN_USER / ADMIN_PASS) se set hai. Isse Settings → Secrets ya .env file se change karein.
+          </p>
+
+          <form id="pw-form">
+            <div class="form-group">
+              <label for="pw-current" class="form-label">Purana Password *</label>
+              <input id="pw-current" type="password" class="form-control" required autocomplete="current-password" placeholder="Abhi ka password daalein" />
+            </div>
+
+            <div class="form-group">
+              <label for="pw-username" class="form-label">Username (optional — badalna ho to likhein)</label>
+              <input id="pw-username" type="text" class="form-control" minlength="3" maxlength="64" autocomplete="username" placeholder="Same rakhne ke liye khali chhodein" />
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="pw-new" class="form-label">Naya Password *</label>
+                <input id="pw-new" type="password" class="form-control" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="Kam se kam 6 akshar" />
+              </div>
+              <div class="form-group">
+                <label for="pw-confirm" class="form-label">Confirm Naya Password *</label>
+                <input id="pw-confirm" type="password" class="form-control" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="Dobara likhein" />
+              </div>
+            </div>
+
+            <button id="pw-submit-btn" type="submit" class="btn-primary">
+              Password Update Karein
+            </button>
+          </form>
+        </div>
 
         <div class="admin-grid">
           <!-- Upload / Edit Form -->
@@ -191,6 +251,7 @@
     <script>
       const CHUNK_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB chunks
       let needsSetup = false;
+      let managedByEnv = false;
       let adminApps = [];
 
       const authSection = document.getElementById('auth-section');
@@ -201,10 +262,23 @@
       const authForm = document.getElementById('auth-form');
       const authUser = document.getElementById('auth-user');
       const authPass = document.getElementById('auth-pass');
+      const toggleAuthPass = document.getElementById('toggle-auth-pass');
+      const authEnvHint = document.getElementById('auth-env-hint');
 
       const dashboardSection = document.getElementById('dashboard-section');
+      const togglePwBtn = document.getElementById('toggle-pw-btn');
       const logoutBtn = document.getElementById('logout-btn');
       const dashAlert = document.getElementById('dash-alert');
+
+      const pwPanel = document.getElementById('pw-panel');
+      const closePwBtn = document.getElementById('close-pw-btn');
+      const pwEnvNote = document.getElementById('pw-env-note');
+      const pwForm = document.getElementById('pw-form');
+      const pwCurrent = document.getElementById('pw-current');
+      const pwUsername = document.getElementById('pw-username');
+      const pwNew = document.getElementById('pw-new');
+      const pwConfirm = document.getElementById('pw-confirm');
+      const pwSubmitBtn = document.getElementById('pw-submit-btn');
 
       const appForm = document.getElementById('app-form');
       const editAppId = document.getElementById('edit-app-id');
@@ -365,6 +439,8 @@
 
       function showAuth() {
         dashboardSection.classList.add('hidden');
+        pwPanel.classList.add('hidden');
+        togglePwBtn.classList.add('hidden');
         logoutBtn.classList.add('hidden');
         authSection.classList.remove('hidden');
 
@@ -373,17 +449,31 @@
           authSubtitle.textContent =
             'Env variables set nahi hain — pehli baar apna admin username aur password banayein.';
           authSubmitBtn.textContent = 'Account Banayein & Login Karein';
+          authEnvHint.classList.add('hidden');
         } else {
           authHeading.textContent = 'Admin Login';
           authSubtitle.textContent = 'Apps upload, edit aur delete karne ke liye login karein.';
           authSubmitBtn.textContent = 'Login Karein';
+          if (managedByEnv) {
+            authEnvHint.classList.remove('hidden');
+          } else {
+            authEnvHint.classList.add('hidden');
+          }
         }
       }
 
       function showDashboard() {
         authSection.classList.add('hidden');
         dashboardSection.classList.remove('hidden');
+        togglePwBtn.classList.remove('hidden');
         logoutBtn.classList.remove('hidden');
+        if (managedByEnv) {
+          pwEnvNote.classList.remove('hidden');
+          pwForm.classList.add('hidden');
+        } else {
+          pwEnvNote.classList.add('hidden');
+          pwForm.classList.remove('hidden');
+        }
         loadAdminApps();
       }
 
@@ -392,6 +482,7 @@
           const res = await fetch('/api/admin/status');
           const data = await res.json();
           needsSetup = Boolean(data.needsSetup);
+          managedByEnv = Boolean(data.managedByEnv);
           if (data.authenticated) {
             showDashboard();
           } else {
@@ -551,6 +642,12 @@
         });
       }
 
+      toggleAuthPass.addEventListener('click', () => {
+        const isHidden = authPass.type === 'password';
+        authPass.type = isHidden ? 'text' : 'password';
+        toggleAuthPass.textContent = isHidden ? 'Hide' : 'Show';
+      });
+
       authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         authError.classList.add('hidden');
@@ -580,6 +677,73 @@
         } catch {
           authError.textContent = 'Network error. Dobara koshish karein.';
           authError.classList.remove('hidden');
+        }
+      });
+
+      togglePwBtn.addEventListener('click', () => {
+        hideDashAlert();
+        pwPanel.classList.toggle('hidden');
+        if (!pwPanel.classList.contains('hidden')) {
+          pwCurrent.focus();
+        }
+      });
+
+      closePwBtn.addEventListener('click', () => {
+        pwPanel.classList.add('hidden');
+        pwForm.reset();
+      });
+
+      pwForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideDashAlert();
+
+        if (pwNew.value.trim().length < 6) {
+          showDashAlert('Naya password kam se kam 6 aksharon ka hona chahiye.', 'error');
+          return;
+        }
+        if (pwNew.value !== pwConfirm.value) {
+          showDashAlert('Naya password aur confirm password match nahi kar rahe.', 'error');
+          return;
+        }
+
+        pwSubmitBtn.disabled = true;
+        try {
+          const res = await fetch('/api/admin/change-password', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+              currentPassword: pwCurrent.value,
+              newPassword: pwNew.value,
+              newUsername: pwUsername.value.trim() || undefined,
+            }),
+          });
+          if (res.status === 401) {
+            const errData = await res.json().catch(() => ({}));
+            if (errData.error === 'Admin login zaroori hai.') {
+              showAuth();
+              return;
+            }
+            showDashAlert(errData.error || 'Purana password galat hai.', 'error');
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showDashAlert(data.error || 'Password update nahi ho saka.', 'error');
+            return;
+          }
+          pwForm.reset();
+          pwPanel.classList.add('hidden');
+          showDashAlert(
+            `Admin password update ho gaya! (Username: ${data.username || 'admin'})`,
+            'success',
+          );
+        } catch {
+          showDashAlert('Network error: password update nahi ho saka.', 'error');
+        } finally {
+          pwSubmitBtn.disabled = false;
         }
       });
 

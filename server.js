@@ -77,10 +77,11 @@ function timingSafeEqualStr(a, b) {
 }
 
 function verifyCredentials(username, password) {
+  const normalizedUser = String(username || '').trim().toLowerCase();
   if (hasEnvCredentials()) {
-    const envUser = process.env.ADMIN_USER.trim();
+    const envUser = process.env.ADMIN_USER.trim().toLowerCase();
     const envPass = process.env.ADMIN_PASS.trim();
-    const userOk = timingSafeEqualStr(username, envUser);
+    const userOk = timingSafeEqualStr(normalizedUser, envUser);
     const passOk = timingSafeEqualStr(password, envPass);
     return userOk && passOk;
   }
@@ -89,7 +90,7 @@ function verifyCredentials(username, password) {
     try {
       const saved = JSON.parse(fs.readFileSync(ADMIN_CLAIM_FILE, 'utf8'));
       if (!saved || !saved.username || !saved.salt || !saved.hash) return false;
-      const userOk = timingSafeEqualStr(username, saved.username);
+      const userOk = timingSafeEqualStr(normalizedUser, String(saved.username).trim().toLowerCase());
       const derived = crypto.scryptSync(password, saved.salt, 64);
       const stored = Buffer.from(saved.hash, 'hex');
       if (derived.length !== stored.length) return false;
@@ -644,6 +645,7 @@ app.get('/api/admin/status', (req, res) => {
     authenticated: Boolean(session),
     username: session ? session.u : null,
     needsSetup: !envConfigured && !claimed,
+    managedByEnv: envConfigured,
   });
 });
 
@@ -721,7 +723,11 @@ app.post('/api/admin/login', (req, res) => {
       count: nextCount,
       resetAt: attempt && now < attempt.resetAt ? attempt.resetAt : now + 15 * 60 * 1000,
     });
-    res.status(401).json({ error: 'Galat username ya password.' });
+    res.status(401).json({
+      error: hasEnvCredentials()
+        ? 'Galat username ya password. Settings -> Secrets me set ADMIN_USER aur ADMIN_PASS check karein.'
+        : 'Galat username ya password.',
+    });
     return;
   }
 
@@ -742,6 +748,82 @@ app.post('/api/admin/logout', (req, res) => {
   }
   clearSessionCookie(req, res);
   res.json({ ok: true });
+});
+
+app.post('/api/admin/change-password', requireAdmin, (req, res) => {
+  if (hasEnvCredentials()) {
+    res.status(400).json({
+      error:
+        'Credentials environment variables (ADMIN_USER / ADMIN_PASS) se set hain. Settings -> Secrets ya .env me badlein.',
+    });
+    return;
+  }
+
+  if (!hasClaimedCredentials()) {
+    res.status(400).json({ error: 'Admin account setup nahi hai.' });
+    return;
+  }
+
+  const currentPassword =
+    typeof req.body?.currentPassword === 'string' ? req.body.currentPassword.trim() : '';
+  const newPassword =
+    typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+  const requestedUsername = cleanText(req.body?.newUsername, 64);
+  const nextUsername = requestedUsername || req.adminUser;
+
+  if (!currentPassword || !verifyCredentials(req.adminUser, currentPassword)) {
+    res.status(401).json({ error: 'Purana password galat hai.' });
+    return;
+  }
+
+  if (nextUsername.length < 3) {
+    res.status(400).json({ error: 'Username kam se kam 3 aksharon ka hona chahiye.' });
+    return;
+  }
+
+  if (newPassword.length < 6 || newPassword.length > 128) {
+    res.status(400).json({ error: 'Naya password 6 se 128 aksharon ke beech hona chahiye.' });
+    return;
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
+  const tmpFile = `${ADMIN_CLAIM_FILE}.${crypto.randomUUID()}.tmp`;
+
+  try {
+    fs.writeFileSync(
+      tmpFile,
+      JSON.stringify(
+        {
+          username: nextUsername,
+          salt,
+          hash,
+          updatedAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    );
+    fs.renameSync(tmpFile, ADMIN_CLAIM_FILE);
+  } catch {
+    if (fs.existsSync(tmpFile)) {
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {
+        // ignore cleanup failure
+      }
+    }
+    res.status(500).json({ error: 'Naya password save karne me server error aaya.' });
+    return;
+  }
+
+  if (req.adminSession && req.adminSession.jti) {
+    revokedJtis.add(req.adminSession.jti);
+  }
+  const freshToken = signSessionToken(nextUsername);
+  setSessionCookie(req, res, freshToken);
+  res.json({ ok: true, username: nextUsername });
 });
 
 // Chunked APK Upload Endpoints (4 MB chunks -> reliable up to 500 MB behind 32 MB proxies)
